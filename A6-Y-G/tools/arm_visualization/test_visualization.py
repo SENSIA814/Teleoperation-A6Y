@@ -247,6 +247,9 @@ class SessionTests(unittest.TestCase):
             self.assertFalse(session.worker.is_alive())
             state = session.snapshot()
             self.assertIsNone(state['error'])
+            # The independent PTY reader can still be consuming the final
+            # SLCAN close after the session writer has already exited.
+            wait_for(lambda: commands and commands[-1] == b'C', timeout=1)
             frames = [cmd for cmd in commands if cmd.startswith(b't')]
             self.assertGreaterEqual(len(frames), 14)
             self.assertTrue(all(cmd.startswith(b't7FF8') and bytes.fromhex(cmd[5:].decode()) == status_payload(bytes.fromhex(cmd[5:].decode())[0]) for cmd in frames))
