@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A6Y · 主从示教七轴记录</title>
+<style>
+:root{--ink:#172c40;--sub:#516779;--paper:#fff;--bg:#f1f5f8;--line:#dce5eb;--highlight:#005b69;--grid:#e6edf1;--master:#176aa0;--raw:#9164ac;--safe:#0c8870;--sent:#b66a00;--actual:#d34535;--err:#39488f}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);margin:0;font:14px/1.45 "Noto Sans CJK SC","Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1420px;margin:auto;padding:20px 26px}
+h1{font-size:25px;letter-spacing:.02em;margin:2px 0 4px}h2{font-size:14px;margin:0}p{margin:2px 0;color:var(--sub)}b,button{font-weight:600}
+header,.row{display:flex;align-items:center;flex-wrap:wrap;gap:9px}header{justify-content:space-between;margin-bottom:14px}.minor{font-size:12px;color:var(--sub)}.box{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:15px 17px;margin:10px 0}
+button,input,select{border:1px solid #becdd7;padding:6px 10px;background:var(--paper);color:var(--ink);font:inherit;border-radius:6px;font-variant-numeric:tabular-nums}
+button,select,label{cursor:pointer}button:hover{background:var(--bg)}button[aria-pressed=true]{background:var(--highlight);border-color:var(--highlight);color:white}
+#joints button{min-width:51px}#joints{gap:5px}input[type=number]{width:103px}input[type=checkbox]{width:15px;height:15px;accent-color:var(--c);margin:0 3px 0 0;vertical-align:middle}
+label{display:inline-flex;gap:4px;align-items:center}.split{justify-content:space-between}.tools{margin:12px 0 0}#legend{gap:16px;margin:1px 0 8px}#legend span{color:var(--c);font-weight:600}
+#info{color:var(--highlight);font-size:13px;line-height:1.8}canvas{display:block;width:100%;height:196px;touch-action:none;cursor:crosshair}#err{height:118px}
+.track{padding-top:6px;border-top:1px solid var(--line)}.read{font-size:12px;font-weight:500;gap:12px}.read span{white-space:nowrap}
+.axis{margin:2px 0 0;text-align:center;color:var(--sub);font-size:12px}#cursor{font:600 13px/1.5 ui-monospace,monospace}footer{padding:6px 2px 18px;font-size:13px;line-height:1.75}summary{cursor:pointer}#warn{color:var(--actual)}
+@media(max-width:760px){main{padding:12px 8px}.box{padding:11px 8px}h1{font-size:21px}.row{gap:6px}#joints button{min-width:38px;padding:7px 9px}#legend{gap:10px}canvas{height:172px}#err{height:118px}.read{font-size:11px;gap:6px}}
+</style>
+<main>
+<header><div><p class="minor" id="session"></p><h1>主从示教 · 七轴位置与速度</h1><p id="arm"></p></div><p class="minor">时间从进入跟随开始计，单位为秒<br>拖动图面放大，双击返回全程</p></header>
+<div class="box">
+<div class="row split"><div id="joints" class="row" aria-label="关节"></div><label>观察区间<select id="windows"></select></label></div>
+<div class="row tools"><label>起点 <input type="number" id="start" step="any" min="0"></label><label>终点 <input type="number" id="end" step="any" min="0"></label><button id="show">查看</button><button id="prev" aria-label="前一段">← 前移</button><button id="next" aria-label="后一段">后移 →</button><button id="all">全程</button><span id="warn" role="alert"></span></div>
+</div>
+<div class="box">
+<div class="row" id="legend"></div>
+<div class="row split" style="margin-bottom:9px"><span id="info"></span><span id="cursor"></span></div>
+<section class="track"><div class="row split"><h2 id="qtitle">位置</h2><div class="row read" id="qvalues"></div></div><canvas id="pos" aria-label="位置曲线"></canvas></section>
+<section class="track"><div class="row split"><h2 id="vtitle">速度</h2><div class="row read" id="vvalues"></div></div><canvas id="vel" aria-label="速度曲线"></canvas></section>
+<section class="track"><div class="row split"><h2 id="etitle">跟踪误差</h2><div class="row read" id="evalues"></div></div><canvas id="err" aria-label="实发位置减运动臂实测位置"></canvas></section>
+<div class="axis">相对跟随开始的时间（s）</div>
+</div>
+<footer>
+<p><b>读图</b>　示教实测和运动实测取电机反馈。示教映射是 raw，运动目标是 safe，驱动实发取运动端串口写入完成时的记录。位置相同的曲线会重叠，可点击图例分开查看。</p>
+<p><b>速度</b>　两条实测速度直接取自反馈。映射与目标只发位置，速度按相邻发布时间差分估算，受编码分辨率和发布时间波动影响。驱动发送的速度字段是正限幅，勾选「显示速度上限」即可叠加。</p>
+<p><b>口径</b>　示教端 MIT 无位置伺服目标。J7 为单指位移，映射包含标定比例与偏置。误差按反馈时刻向前匹配最近一次已记录发送。各轴已剔除重复反馈时戳，时间为主机观测值。大范围显示保留每列极值，放大后查看逐点记录。</p>
+</footer>
+</main>
+@@DATA@@
+<script>
+"use strict";
+const meta=@@META@@;
+const lengths=@@LENGTHS@@;
+const el=id=>document.getElementById(id), css=getComputedStyle(document.documentElement), color=k=>css.getPropertyValue('--'+k).trim();
+const labels={master:'示教实测',raw:'示教映射',safe:'运动目标',sent:'驱动实发',actual:'运动实测',cap:'显示速度上限'};
+const names=Object.keys(labels),visible=new Set(names.slice(0,5));
+const charts=['pos','vel','err'].map(el),maxT=meta.windows[0][2];
+let joint=4,data,lo=0,hi=maxT,stamp=0,drag=null,plots=[];
+const qUnit=()=>joint===7?'mm':'rad';
+el('session').textContent='A6Y    /    '+meta.session+'    /    '+maxT.toFixed(2)+' s';
+el('arm').textContent=meta.labels.join('  →  ')+'　·　主从动力示教';
+const cache={};
+async function decode(index){
+ if(cache[index])return cache[index];
+ const all=Array.from(document.querySelectorAll('.joint'+index),s=>s.textContent);
+ const bin=atob(all.join('')),raw=new Uint8Array(bin.length);
+ for(let i=0;i<bin.length;i++)raw[i]=bin.charCodeAt(i);
+ const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'));
+ const x=new Float32Array(await new Response(stream).arrayBuffer());
+ const curves={};let offset=0;
+ for(const [key,n] of Object.entries(lengths[index])){
+   curves[key]=[0,1,2].map(j=>x.subarray(offset+j*n,offset+(j+1)*n));
+   offset+=3*n;
+ }
+ if(offset!==x.length)throw new Error('Unpacked trace length mismatch');
+ cache[index]=curves;
+ return curves;
+}
+function after(a,x){
+ let l=0,r=a.length;
+ while(l<r){let m=(l+r)>>>1;if(a[m]<=x)l=m+1;else r=m;}
+ return l;
+}
+let request=0;
+async function selectJoint(n){
+ const id=++request;
+ el('warn').textContent='读取 J'+n+' …';
+ let next;
+ try{next=await decode(n-1)}
+ catch(error){el('warn').textContent='记录无法解压，请在新版 Firefox 或 Chrome 中打开。';console.error(error);return}
+ if(id!==request)return;
+ el('warn').textContent='';joint=n;data=next;
+ const [t,q]=data.actual,[s,u]=data.sent,e=new Float32Array(t.length);
+ for(let i=0,j=-1;i<t.length;i++){
+   while(j+1<s.length&&s[j+1]<=t[i])j++;
+   e[i]=j<0||t[i]-s[j]>=.025?NaN:u[j]-q[i];
+ }
+ data.err=[t,e];
+ for(const btn of el('joints').children)btn.setAttribute('aria-pressed',Number(btn.dataset.j)===joint);
+ render();
+}
+function setRange(a,b){
+ a=Math.max(0,a);b=Math.min(maxT,b);
+ if(!Number.isFinite(a+b)||b-a<.04){el('warn').textContent='请选择至少 0.04 秒的有效区间';return}
+ el('warn').textContent='';lo=a;hi=b;stamp=(lo+hi)/2;
+ el('start').value=lo.toFixed(4);el('end').value=hi.toFixed(4);
+ const n=meta.windows.findIndex(w=>Math.abs(w[1]-lo)<.0001&&Math.abs(w[2]-hi)<.0001);
+ el('windows').value=String(n);render();
+}
+function span(t,y){
+ let a=after(t,lo-.000001),b=after(t,hi-.000001),min=Infinity,max=-Infinity;
+ for(let i=a;i<b;i++){if(y[i]<min)min=y[i];if(y[i]>max)max=y[i]}
+ return [min,max];
+}
+function fmt(x,d=5){return Number.isFinite(x)?x.toFixed(d):'—'}
+function seriesFor(p){
+ if(p===2)return [['err',data.err[0],data.err[1]]];
+ return ['master','raw','safe','sent','actual'].filter(k=>p===1&&k==='sent'?visible.has('cap'):visible.has(k)).map(k=>[k,data[k][0],data[k][p+1]]);
+}
+function niceStep(x){
+ const p=Math.pow(10,Math.floor(Math.log10(x)));
+ return [1,2,2.5,5,10].find(f=>f*p>=x)*p;
+}
+function paint(canvas,p){
+ const ctx=canvas.getContext('2d'),w=canvas.clientWidth,h=canvas.clientHeight,ratio=window.devicePixelRatio||1;
+ canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);ctx.scale(ratio,ratio);
+ const left=72,right=w-10,top=10,bottom=h-26,series=seriesFor(p);
+ let min=Infinity,max=-Infinity;
+ for(const [k,t,y] of series){const [a,b]=span(t,y);min=Math.min(min,a);max=Math.max(max,b)}
+ if(!isFinite(min+max)){min=-.01;max=.01}
+ if(p>0){min=Math.min(0,min);max=Math.max(0,max)}
+ const gap=Math.max((max-min)*.10,joint===7?.006:.00008);min-=gap;max+=gap;
+ const X=t=>left+(right-left)*(t-lo)/(hi-lo),Y=y=>bottom-(bottom-top)*(y-min)/(max-min);
+ ctx.font='11px sans-serif';ctx.lineWidth=1;ctx.textAlign='right';ctx.textBaseline='middle';
+ const dy=niceStep((max-min)/(p===2?3.7:5.5)),dyDigits=Math.max(0,Math.min(6,Math.ceil(-Math.log10(dy))+1));
+ for(let n=Math.ceil(min/dy);n<=Math.floor(max/dy);n++){
+  let y=Y(n*dy);ctx.strokeStyle=color(n===0?'line':'grid');ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke();
+  ctx.fillStyle=color('sub');ctx.fillText(String(Number((n*dy).toFixed(dyDigits))),left-7,y);
+ }
+ const dx=niceStep((hi-lo)/Math.max(2,Math.floor((right-left)/98)));
+ ctx.textAlign='center';
+ for(let n=Math.ceil(lo/dx);n<=Math.floor(hi/dx);n++){
+  const x=X(n*dx);ctx.strokeStyle=color('grid');ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,bottom);ctx.stroke();
+  ctx.fillText(String(Number((n*dx).toFixed(4))),Math.min(w-25,x),bottom+15);
+ }
+ ctx.save();ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
+ for(const [k,t,y] of series){
+  const a=Math.max(0,after(t,lo)-1),b=Math.min(t.length,after(t,hi)+1);
+  ctx.strokeStyle=color(k);ctx.globalAlpha=k==='actual'||k==='err'?1:.92;
+  ctx.lineWidth=k==='actual'?1.7:k==='master'?2.1:1.35;
+  ctx.setLineDash(k==='raw'?[2,3]:k==='safe'?[6,3]:k==='sent'?[9,3]:[]);
+  ctx.beginPath();let last=-1;
+  function emit(i){
+   if(!isFinite(y[i])){last=-1;return}
+   let x=X(t[i]);
+   if(last<0)ctx.moveTo(x,Y(y[i]));
+   else{
+    if(p===0&&['safe','raw','sent'].includes(k))ctx.lineTo(x,Y(y[last]));
+    ctx.lineTo(x,Y(y[i]));
+   }
+   last=i;
+  }
+  if(b-a>4*(right-left)){
+   for(let i=a;i<b;){
+    let j=i+1,low=i,high=i,px=Math.floor(X(t[i]));
+    while(j<b&&Math.floor(X(t[j]))===px){if(y[j]<y[low])low=j;if(y[j]>y[high])high=j;j++}
+    emit(i);emit(Math.min(low,high));emit(Math.max(low,high));emit(j-1);i=j;
+   }
+  }else for(let i=a;i<b;i++)emit(i);
+  ctx.stroke();
+ }
+ ctx.restore();
+ return {canvas,ctx,left,right,top,bottom,X,series,base:ctx.getImageData(0,0,canvas.width,canvas.height)};
+}
+function inspect(x){
+ stamp=Math.min(hi,Math.max(lo,x));
+ el('cursor').textContent='t = '+stamp.toFixed(4)+' s';
+ plots.forEach(({ctx,X,top,bottom,base,series},p)=>{
+  ctx.putImageData(base,0,0);ctx.save();
+  if(drag!==null){ctx.globalAlpha=.10;ctx.fillStyle=color('highlight');ctx.fillRect(X(drag),top,X(stamp)-X(drag),bottom-top);ctx.globalAlpha=1}
+  ctx.strokeStyle=color('sub');ctx.lineWidth=.8;ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(X(stamp),top);ctx.lineTo(X(stamp),bottom);ctx.stroke();ctx.restore();
+  const target=el(['qvalues','vvalues','evalues'][p]);target.replaceChildren();
+  for(const [k,t,y] of series){
+   const n=after(t,stamp)-1,value=n<0||stamp-t[n]>.03?NaN:y[n];
+   const label=p===2?'实发 − 实测':p===1&&k==='sent'?'速度上限':labels[k]+(p===1&&['raw','safe'].includes(k)?' Δ':'');
+   const s=document.createElement('span');s.style.color=color(k);s.textContent=label+' '+fmt(value,joint===7?3:5);target.appendChild(s);
+  }
+ });
+}
+function render(){
+ if(!data)return;
+ const u=qUnit();
+ el('qtitle').textContent='位置 · '+u;el('vtitle').textContent='速度 · '+u+'/s';el('etitle').textContent='跟踪误差 · '+u;
+ const pp=k=>{const [a,b]=span(data[k][0],data[k][1]);return fmt(b-a,joint===7?3:5)};
+ const [minCap,maxCap]=span(data.sent[0],data.sent[2]);
+ const cap=fmt(minCap,2)+(maxCap>minCap?' – '+fmt(maxCap,2):'');
+ el('info').textContent='J'+joint+'   区间峰峰值　示教 '+pp('master')+'　实发 '+pp('sent')+'　运动 '+pp('actual')+' '+u+'　｜　驱动速度上限 '+cap+' '+u+'/s';
+ plots=charts.map(paint);inspect(stamp);
+}
+for(let j=1;j<=7;j++){
+ const b=document.createElement('button');b.dataset.j=String(j);b.textContent='J'+j+(j===7?' · 夹爪':'');
+ b.onclick=()=>selectJoint(j);el('joints').appendChild(b);
+}
+for(const k of names){
+ const lab=document.createElement('label'),box=document.createElement('input'),name=document.createElement('span');
+ lab.style.setProperty('--c',color(k==='cap'?'sent':k));box.type='checkbox';box.checked=visible.has(k);name.textContent=labels[k];
+ box.onchange=()=>{if(box.checked)visible.add(k);else visible.delete(k);render()};lab.append(box,name);el('legend').appendChild(lab);
+}
+meta.windows.forEach(([title,a,b],i)=>el('windows').add(new Option(title+'　'+a.toFixed(2)+' – '+b.toFixed(2)+' s',i)));
+el('windows').add(new Option('自定区间',-1));
+el('windows').onchange=()=>{const n=+el('windows').value;if(n>=0){const w=meta.windows[n];setRange(w[1],w[2])}};
+el('show').onclick=()=>setRange(el('start').valueAsNumber,el('end').valueAsNumber);
+el('all').onclick=()=>setRange(0,maxT);
+function move(direction){const size=hi-lo,a=Math.min(maxT-size,Math.max(0,lo+.8*direction*size));setRange(a,a+size)}
+el('prev').onclick=()=>move(-1);el('next').onclick=()=>move(1);
+charts.forEach((canvas,p)=>{
+ const at=e=>{const {left,right}=plots[p];return lo+(hi-lo)*Math.min(1,Math.max(0,(e.clientX-canvas.getBoundingClientRect().left-left)/(right-left)))};
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=at(e);inspect(drag)};
+ canvas.onpointermove=e=>inspect(at(e));
+ canvas.onpointerup=e=>{const a=drag,b=at(e);drag=null;if(a!==null&&Math.abs(a-b)>Math.max(.04,(hi-lo)*.008))setRange(Math.min(a,b),Math.max(a,b));else inspect(b)};
+ canvas.onpointercancel=()=>{drag=null;inspect(stamp)};canvas.ondblclick=()=>setRange(0,maxT);
+});
+const initial=meta.windows[0];lo=initial[1];hi=initial[2];stamp=(lo+hi)/2;
+setRange(lo,hi);selectJoint(4);window.addEventListener('resize',render);
+</script>
+</html>

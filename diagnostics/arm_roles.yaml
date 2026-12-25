@@ -1,0 +1,19 @@
+schema_version: 1
+identity_key: usb_serial
+roles:
+  teaching_right:
+    display_name: 示教端右臂
+    usb_serial: EXAMPLETR001
+    by_id: /dev/serial/by-id/usb-Openlight_Labs_CANable2_b158aa7-dirty_github.com_normaldotcom_canable2-fw.git_EXAMPLETR001-if00
+  teaching_left:
+    display_name: 示教端左臂
+    usb_serial: EXAMPLETL001
+    by_id: /dev/serial/by-id/usb-Openlight_Labs_CANable2_b158aa7-dirty_github.com_normaldotcom_canable2-fw.git_EXAMPLETL001-if00
+  motion_right:
+    display_name: 运动端右臂
+    usb_serial: EXAMPLEMR001
+    by_id: /dev/serial/by-id/usb-Openlight_Labs_CANable2_b158aa7-dirty_github.com_normaldotcom_canable2-fw.git_EXAMPLEMR001-if00
+  motion_left:
+    display_name: 运动端左臂
+    usb_serial: EXAMPLEML001
+    by_id: /dev/serial/by-id/usb-Openlight_Labs_CANable2_b158aa7-dirty_github.com_normaldotcom_canable2-fw.git_EXAMPLEML001-if00

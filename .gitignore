@@ -1,0 +1,48 @@
+# Local tools and credentials
+/.agents/
+/.aws/
+/.codex/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+**/tls/
+
+# Generated ROS / CMake / Python outputs
+build/
+build_*/
+install/
+install_*/
+log/
+log_*/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+.venv-*/
+venv/
+*.ikcache
+*.log
+*.bag
+*.db3
+*.mcap
+
+# Local captures, reports and hardware-specific exports.
+/downloads/
+/diagnostics/*
+!/diagnostics/arm_roles.yaml
+/A6-Y-G/validation/
+
+# Editor / desktop files
+.idea/
+.vscode/
+.DS_Store
+*~
+*.swp
+
+# Generated documentation illustrations
+/A6-Y-G/docs/图片资源/a5_tcp_geometry.png

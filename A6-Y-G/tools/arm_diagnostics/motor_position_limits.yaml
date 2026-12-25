@@ -1,0 +1,37 @@
+# Anonymized examples. Verify the PMAX of each motor before using a new arm.
+schema_version: 1
+source: A6-Y-G/tools/arm_diagnostics/fixtures/pmax_reference.json
+measured_at: '2026-11-24T17:37:37.358193+08:00'
+adapters:
+  EXAMPLEMR001:
+    1: 12.5
+    2: 12.5
+    3: 12.5
+    4: 12.5
+    5: 12.5
+    6: 12.5
+    7: 12.565999984741211
+  EXAMPLETR001:
+    1: 12.5
+    2: 12.5
+    3: 12.5
+    4: 12.5
+    5: 12.5
+    6: 12.5
+    7: 12.565999984741211
+  EXAMPLEML001:
+    1: 12.5
+    2: 12.5
+    3: 12.5
+    4: 12.5
+    5: 12.5
+    6: 12.5
+    7: 3.140000104904175
+  EXAMPLETL001:
+    1: 12.5
+    2: 12.5
+    3: 12.5
+    4: 12.5
+    5: 12.5
+    6: 12.5
+    7: 12.565999984741211
